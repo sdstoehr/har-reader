@@ -45,7 +45,7 @@ Add the dependency to your `pom.xml`:
 <dependency>
   <groupId>de.sstoehr</groupId>
   <artifactId>har-reader</artifactId>
-  <version>4.0.5</version>
+  <version>4.0.6</version>
 </dependency>
 ```
 
@@ -202,6 +202,12 @@ HarReader harReader = new HarReader(new MyMapperFactory());
 See [DefaultMapperFactory](src/main/java/de/sstoehr/harreader/jackson/DefaultMapperFactory.java) for reference.
 
 ## Release Notes
+
+### 4.0.6 - 2026-11-29
+
+* Dependency updates
+
+[Full Release Details](https://github.com/sdstoehr/har-reader/releases/tag/har-reader-4.0.6)
 
 ### 4.0.5 - 2026-11-01
 
