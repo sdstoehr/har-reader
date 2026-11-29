@@ -98,7 +98,7 @@ jobs:
           import datetime, json, os, re
           version = os.environ["VERSION"]
           labels = set(json.loads(os.environ.get("LABELS") or "[]"))
-          if labels <= {"dependencies", "java", "github_actions"}:
+          if labels and labels <= {"dependencies", "java", "github_actions"}:
               notes = "* Dependency updates"
           else:
               notes = "\n".join(
