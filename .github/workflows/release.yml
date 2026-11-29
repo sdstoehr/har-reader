@@ -1,6 +1,10 @@
 # Fully automated release: bumps README, runs maven-release-plugin, publishes to
 # Maven Central, attests build provenance and publishes the drafted GitHub release.
 #
+# Runs manually, and monthly on the 10th (after Dependabot's monthly updates on the
+# 1st have aged and been auto-merged). Scheduled runs are skipped when nothing in
+# src/ or pom.xml changed since the last release tag.
+#
 # Secrets live in the "release" environment only (not repository secrets), so no
 # other workflow can read them:
 #   CENTRAL_USERNAME / CENTRAL_PASSWORD  - Sonatype Central Portal user token
@@ -16,6 +20,8 @@ on:
         description: 'Release version (leave empty to release the current SNAPSHOT version, e.g. 4.0.6)'
         required: false
         type: string
+  schedule:
+    - cron: '0 6 10 * *'
 
 permissions:
   contents: read
@@ -25,9 +31,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    name: Check for releasable changes
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.changes.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look for changes since the last release
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "schedule" ]; then
+            echo "Manual run: releasing unconditionally"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          last_tag=$(git describe --tags --abbrev=0 --match 'har-reader-*')
+          changes=$(git log --format='%h %s' "$last_tag"..HEAD -- src pom.xml | grep -v '\[maven-release-plugin\]' || true)
+          if [ -z "$changes" ]; then
+            echo "No changes to src/ or pom.xml since $last_tag: skipping release" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            { echo "Changes since $last_tag:"; echo '```'; echo "$changes"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   release:
     name: Release to Maven Central
-    if: github.ref == 'refs/heads/main'
+    needs: check
+    if: needs.check.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:
