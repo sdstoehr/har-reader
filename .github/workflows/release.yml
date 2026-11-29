@@ -128,7 +128,7 @@ jobs:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: >
           mvn -B -ntp release:prepare release:perform
-          -DreleaseVersion="$VERSION"
+          -DreleaseVersion="$VERSION" -DlocalCheckout=true
           -Darguments="-Dgpg.signer=bc"
 
       - name: Attest build provenance
