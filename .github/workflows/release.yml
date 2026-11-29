@@ -1,0 +1,156 @@
+# Fully automated release: bumps README, runs maven-release-plugin, publishes to
+# Maven Central, attests build provenance and publishes the drafted GitHub release.
+#
+# Secrets live in the "release" environment only (not repository secrets), so no
+# other workflow can read them:
+#   CENTRAL_USERNAME / CENTRAL_PASSWORD  - Sonatype Central Portal user token
+#   GPG_PRIVATE_KEY / GPG_PASSPHRASE     - ASCII-armored signing key + passphrase
+#   RELEASE_DEPLOY_KEY                   - SSH deploy key (write access); deploy keys
+#                                          bypass the "main" ruleset so release commits can be pushed
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (leave empty to release the current SNAPSHOT version, e.g. 4.0.6)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release to Maven Central
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: release
+      url: ${{ steps.publish.outputs.html_url }}
+    permissions:
+      contents: write        # push release commits + tag, publish GitHub release
+      pull-requests: read    # release-drafter reads merged PRs
+      id-token: write        # sigstore signing for build provenance
+      attestations: write    # store build provenance attestation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: 25
+          distribution: temurin
+          cache: maven
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_PASSWORD
+
+      - name: Determine release version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            version="$INPUT_VERSION"
+          else
+            current=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)
+            version="${current%-SNAPSHOT}"
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid release version '$version'"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/har-reader-$version" >/dev/null; then
+            echo "::error::Tag har-reader-$version already exists"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Update release draft
+        id: draft
+        uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+        with:
+          version: ${{ steps.version.outputs.version }}
+          tag: har-reader-${{ steps.version.outputs.version }}
+          publish: false
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Update README
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          LABELS: ${{ steps.draft.outputs.labels }}
+          BODY: ${{ steps.draft.outputs.body }}
+        run: |
+          python3 - <<'EOF'
+          import datetime, json, os, re
+          version = os.environ["VERSION"]
+          labels = set(json.loads(os.environ.get("LABELS") or "[]"))
+          if labels <= {"dependencies", "java", "github_actions"}:
+              notes = "* Dependency updates"
+          else:
+              notes = "\n".join(
+                  "* " + line.lstrip("-* ").strip()
+                  for line in os.environ.get("BODY", "").splitlines()
+                  if line.lstrip().startswith(("-", "*"))
+              ) or "* Dependency updates"
+          today = datetime.date.today().isoformat()
+          entry = (f"### {version} - {today}\n\n{notes}\n\n"
+                   f"[Full Release Details](https://github.com/sdstoehr/har-reader/releases/tag/har-reader-{version})\n\n")
+          with open("README.md", encoding="utf-8") as f:
+              readme = f.read()
+          readme = re.sub(r"(<artifactId>har-reader</artifactId>\s*<version>)[^<]+(</version>)",
+                          rf"\g<1>{version}\g<2>", readme, count=1)
+          readme = readme.replace("## Release Notes\n\n", "## Release Notes\n\n" + entry, 1)
+          with open("README.md", "w", encoding="utf-8") as f:
+              f.write(readme)
+          EOF
+          git commit -am "Update README for release $VERSION"
+
+      - name: Release with Maven
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: >
+          mvn -B -ntp release:prepare release:perform
+          -DreleaseVersion="$VERSION" -DlocalCheckout=true
+          -Darguments="-Dgpg.signer=bc -Dgpg.keyFingerprint=E1CB87E603CE81A75AAB99483F2AF98A9D4B204C"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            target/checkout/target/har-reader-*.jar
+            target/checkout/target/bom.json
+
+      - name: Publish GitHub release
+        id: publish
+        uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+        with:
+          version: ${{ steps.version.outputs.version }}
+          tag: har-reader-${{ steps.version.outputs.version }}
+          publish: true
+
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: har-reader-${{ steps.version.outputs.version }}
+        run: >
+          gh release upload "$TAG"
+          target/checkout/target/har-reader-*.jar
+          target/checkout/target/bom.json

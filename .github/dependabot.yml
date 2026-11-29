@@ -4,9 +4,20 @@ updates:
   directory: "/"
   schedule:
     interval: monthly
+  # Let new releases age a few days before adopting them (supply-chain hygiene)
+  cooldown:
+    default-days: 5
+  groups:
+    maven-minor-patch:
+      update-types: [minor, patch]
   open-pull-requests-limit: 10
 - package-ecosystem: github-actions
   directory: "/"
   schedule:
     interval: monthly
+  cooldown:
+    default-days: 5
+  groups:
+    github-actions:
+      patterns: ["*"]
   open-pull-requests-limit: 10
