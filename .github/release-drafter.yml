@@ -18,6 +18,6 @@ categories:
     collapse-after: 3
     labels:
       - 'dependencies'
-change-template: '- $TITLE @$AUTHOR (#$NUMBER)'
+change-template: '- $CHANGE_TITLE @$CHANGE_AUTHOR ($CHANGE_REFERENCE)'
 template: |
   $CHANGES
