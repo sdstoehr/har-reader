@@ -179,6 +179,27 @@ jobs:
             target/checkout/target/har-reader-*.jar
             target/checkout/target/bom.json
 
+      # Attach everything while the release is still a draft: a failed upload then never leaves a
+      # published release without its files, and immutable releases reject later uploads.
+      # The tag is set again because the release commits pushed above also trigger the Release
+      # Drafter workflow, which may have retagged the draft to the version it resolved itself.
+      # GPG signatures (.asc) and the signed SLSA provenance (.intoto.jsonl) sit next to the
+      # jars so consumers - and OpenSSF Scorecard's Signed-Releases check - can verify them.
+      - name: Upload assets to the release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+          TAG: har-reader-${{ steps.version.outputs.version }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" "target/checkout/target/$TAG.intoto.jsonl"
+          gh api --silent -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -f tag_name="$TAG"
+          gh release upload "$TAG" \
+            target/checkout/target/har-reader-*.jar \
+            target/checkout/target/*.asc \
+            target/checkout/target/bom.json \
+            "target/checkout/target/$TAG.intoto.jsonl"
+
       - name: Publish GitHub release
         id: publish
         uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7 # v8.0.0
@@ -186,18 +207,3 @@ jobs:
           version: ${{ steps.version.outputs.version }}
           tag: har-reader-${{ steps.version.outputs.version }}
           publish: true
-
-      - name: Upload release assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: har-reader-${{ steps.version.outputs.version }}
-          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
-        # GPG signatures (.asc) and the signed SLSA provenance (.intoto.jsonl) sit next to the
-        # jars so consumers - and OpenSSF Scorecard's Signed-Releases check - can verify them.
-        run: |
-          cp "$BUNDLE" "target/checkout/target/$TAG.intoto.jsonl"
-          gh release upload "$TAG" \
-            target/checkout/target/har-reader-*.jar \
-            target/checkout/target/*.asc \
-            target/checkout/target/bom.json \
-            "target/checkout/target/$TAG.intoto.jsonl"
