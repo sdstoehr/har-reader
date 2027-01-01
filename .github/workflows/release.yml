@@ -164,9 +164,11 @@ jobs:
           CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
           MAVEN_GPG_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        # -Dgoals=deploy is release:perform's default here; spelled out so that OpenSSF
+        # Scorecard's Packaging check recognizes this as a publishing workflow.
         run: >
           mvn -B -ntp release:prepare release:perform
-          -DreleaseVersion="$VERSION" -DlocalCheckout=true
+          -DreleaseVersion="$VERSION" -DlocalCheckout=true -Dgoals=deploy
           -Darguments="-Dgpg.signer=bc -Dgpg.keyFingerprint=E1CB87E603CE81A75AAB99483F2AF98A9D4B204C"
 
       - name: Attest build provenance

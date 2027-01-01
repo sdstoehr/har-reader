@@ -1,6 +1,7 @@
 .idea/
 *.iml
 target/
+.cifuzz-corpus/
 
 #Eclipse
 .classpath
