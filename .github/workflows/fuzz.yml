@@ -1,0 +1,74 @@
+# Fuzzes the HAR parser weekly; regular builds only replay the seeds in HarReaderFuzzTestInputs.
+#
+# When this fails, download the "fuzz-findings" artifact, add the crash file to
+# src/test/resources/de/sstoehr/harreader/HarReaderFuzzTestInputs/readFromString/
+# and fix the bug: every regular build then replays that input.
+name: Fuzz
+
+on:
+  schedule:
+    - cron: '17 4 * * 3'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  fuzz:
+    name: Fuzz HarReader
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read    # download the corpus of a previous run
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: 25
+          distribution: temurin
+          cache: maven
+      # An artifact rather than actions/cache: caches are evicted after 7 days without
+      # access, which a weekly schedule would regularly miss.
+      - name: Restore corpus from the last run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for run in $(gh run list --workflow fuzz.yml --branch main --status completed --limit 5 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$run" --name fuzz-corpus --dir .cifuzz-corpus; then
+              echo "Restored $(find .cifuzz-corpus -type f | wc -l) inputs from run $run"
+              exit 0
+            fi
+          done
+          echo "No previous corpus found: starting from the seeds only"
+      - name: Fuzz
+        env:
+          JAZZER_FUZZ: 1
+          JAZZER_MAX_DURATION: 10m
+        run: mvn test -B -ntp -Djacoco.skip -Dtest=HarReaderFuzzTest
+      - name: Save corpus for the next run
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-corpus
+          path: .cifuzz-corpus/
+          include-hidden-files: true
+          if-no-files-found: ignore
+      - name: Upload findings
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-findings
+          path: |
+            src/test/resources/**/crash-*
+            src/test/resources/**/timeout-*
+            src/test/resources/**/oom-*
+          if-no-files-found: ignore
