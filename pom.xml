@@ -4,7 +4,7 @@
 
     <groupId>de.sstoehr</groupId>
     <artifactId>har-reader</artifactId>
-    <version>4.0.7</version>
+    <version>4.0.8-SNAPSHOT</version>
     <packaging>jar</packaging>
 
     <name>har-reader</name>
@@ -14,7 +14,7 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <!-- reproducible builds; updated by maven-release-plugin -->
-        <project.build.outputTimestamp>2027-01-01T06:09:01Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2027-01-01T06:09:26Z</project.build.outputTimestamp>
     </properties>
 
     <dependencyManagement>
@@ -197,7 +197,7 @@
         <url>https://github.com/sdstoehr/har-reader.git</url>
         <connection>scm:git:git@github.com:sdstoehr/har-reader.git</connection>
         <developerConnection>scm:git:git@github.com:sdstoehr/har-reader.git</developerConnection>
-      <tag>har-reader-4.0.7</tag>
+      <tag>har-reader-3.1.1</tag>
   </scm>
 
     <profiles>
