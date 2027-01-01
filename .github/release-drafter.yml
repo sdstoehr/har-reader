@@ -2,22 +2,27 @@ name-template: 'v$RESOLVED_VERSION'
 tag-template: 'har-reader-$RESOLVED_VERSION'
 categories:
   - title: '⛔️Breaking Changes'
-    label: 'breaking'
+    when:
+      label: 'breaking'
   - title: '🚀 Features'
-    labels:
-      - 'feature'
-      - 'enhancement'
+    when:
+      labels:
+        - 'feature'
+        - 'enhancement'
   - title: '🐛 Bug Fixes'
-    labels:
-      - 'fix'
-      - 'bugfix'
-      - 'bug'
+    when:
+      labels:
+        - 'fix'
+        - 'bugfix'
+        - 'bug'
   - title: '🧰 Maintenance'
-    label: 'chore'
+    when:
+      label: 'chore'
   - title: '⬆️ Dependencies'
     collapse-after: 3
-    labels:
-      - 'dependencies'
+    when:
+      labels:
+        - 'dependencies'
 change-template: '- $CHANGE_TITLE @$CHANGE_AUTHOR ($CHANGE_REFERENCE)'
 template: |
   $CHANGES
